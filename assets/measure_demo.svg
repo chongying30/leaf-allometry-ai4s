@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 348" role="img" aria-label="叶片掩码与最小外接矩形测量示意">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#3b5548"/>
+    </marker>
+    <linearGradient id="leafFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3aa077" stop-opacity=".55"/>
+      <stop offset="100%" stop-color="#1f6f54" stop-opacity=".38"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1120" height="348" rx="16" fill="#f7faf7"/>
+  <text x="34" y="40" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="22" font-weight="700" fill="#17251f">Instance mask → min-area rectangle</text>
+  <text x="34" y="72" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="17" fill="#4f6358">L = 622 px　W = 80 px　A = 34,484 px²　k = A / (L·W) = 0.692</text>
+  <rect x="84" y="128.0" width="884" height="113.9" fill="#ffffff" stroke="#17251f" stroke-width="2.2" stroke-dasharray="9 6"/>
+  <path d="M 968.0 211.4 L 896.2 229.4 L 731.1 241.9 L 231.4 239.5 L 139.6 218.9 L 95.9 241.9 L 84.0 236.5 L 102.2 197.2 L 184.2 158.5 L 339.6 128.0 L 704.5 150.5 Z" fill="url(#leafFill)" stroke="#1f6f54" stroke-width="2.8" stroke-linejoin="round"/>
+  <!-- L 尺寸标注 -->
+  <line x1="84" y1="283.9" x2="968" y2="283.9" stroke="#3b5548" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <line x1="84" y1="273.9" x2="84" y2="293.9" stroke="#3b5548" stroke-width="1.6"/>
+  <line x1="968" y1="273.9" x2="968" y2="293.9" stroke="#3b5548" stroke-width="1.6"/>
+  <rect x="450.0" y="267.9" width="152" height="30" rx="8" fill="#f7faf7"/>
+  <text x="526.0" y="288.9" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" fill="#1f6f54" font-weight="700">L = 622 px</text>
+  <!-- W 尺寸标注 -->
+  <line x1="998" y1="128.0" x2="998" y2="241.9" stroke="#3b5548" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <line x1="988" y1="128.0" x2="1008" y2="128.0" stroke="#3b5548" stroke-width="1.6"/>
+  <line x1="988" y1="241.9" x2="1008" y2="241.9" stroke="#3b5548" stroke-width="1.6"/>
+  <text x="1014" y="191.0" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="18" fill="#1f6f54" font-weight="700">W = 80 px</text>
+  <text x="34" y="322" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="14" fill="#6a7c72">绿色：真实多边形掩码（按最小外接矩形主轴旋转）　黑色虚线：最小外接矩形</text>
+</svg>
