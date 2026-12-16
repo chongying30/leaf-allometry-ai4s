@@ -203,7 +203,7 @@ function arClass(ar){ return ar < 2 ? 'broad' : (ar < 4 ? 'medium' : 'narrow'); 
   }
 
   function updateMetrics(){
-    const m = D.comp[model];
+    const m = D.comp[model.replace('.', '_')];
     document.getElementById('model-metrics').innerHTML =
       `<span class="chip">R²<b>${m.r2.toFixed(3)}</b></span>` +
       `<span class="chip">MdAPE<b>${m.mdape.toFixed(1)}%</b></span>` +
