@@ -1,0 +1,53 @@
+{
+  "dataset": {
+    "name": "LaaGee Universal Leaf Segmentation Dataset",
+    "license": "CC BY 4.0",
+    "source": "https://huggingface.co/datasets/LaaGee/laagee-leaf-segmentation-yolo-v1",
+    "images_labeled": 3877,
+    "instances_raw": 11286,
+    "instances_qc": 11270,
+    "qc_excluded": 16,
+    "split_counts": {
+      "train": {
+        "images": 3099,
+        "leaves": 8852
+      },
+      "val": {
+        "images": 385,
+        "leaves": 1259
+      },
+      "test": {
+        "images": 393,
+        "leaves": 1159
+      }
+    }
+  },
+  "k_estimate": {
+    "fitted_k_train": 0.6071493473395179,
+    "ci95": [
+      0.5988964691724903,
+      0.6149814174076582
+    ],
+    "reference_k": 0.75,
+    "reference_bias_pct_test": 18.76750668695251
+  },
+  "power_law": {
+    "intercept": -0.3054892325203511,
+    "exponent_L": 0.9332331095802114,
+    "exponent_W": 1.0164289668059052,
+    "c": 0.7793755393198248,
+    "smearing": 1.0578377454237764
+  },
+  "ols": {
+    "intercept": 3187.8272543564344,
+    "coef_L": -16.90821439097327,
+    "coef_W": -30.422617653041055,
+    "coef_LW": 0.7033102787707683
+  },
+  "numpy_quantiles": {
+    "k_p05": 0.25137704766183094,
+    "k_p50": 0.6225529433704742,
+    "k_p95": 0.7929166132455687,
+    "ar_p50": 2.302843839996781
+  }
+}
