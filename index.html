@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从叶片掩码到叶面积异速生长模型 · AI4S 项目</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<nav class="top">
+  <div class="container inner">
+    <span class="brand">D2RS 2026 · AI4S</span>
+    <a href="#need">科研需求</a>
+    <a href="#skill">自建 SKILL</a>
+    <a href="#data">数据与方法</a>
+    <a href="#results">结果</a>
+    <a href="#log">调用记录</a>
+    <a href="#repro">复现</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="container">
+    <div class="eyebrow">D2RS 2026 Autumn · week-03 · AI4S 工作流与数据分析项目</div>
+    <h1>从叶片掩码到<br>叶面积异速生长模型</h1>
+    <p class="lead">把 YOLO 实例分割掩码沉淀为可复用 SKILL：自动提取 11,270 片叶子的几何表型，检验经典系数 <b>A = 0.75·L·W</b>，并比较比例模型、幂律模型与树模型对叶面积的预测能力。</p>
+    <div class="meta">
+      <span>作者：<b>解家亮</b></span>
+      <span>学号：<b>2026303120581</b></span>
+      <span>专业：<b>农业工程与信息技术</b></span>
+      <span>仓库：<a href="https://github.com/chongying30/leaf-allometry-ai4s" style="color:#cfe6c9;border-color:rgba(207,230,201,.4)">chongying30/leaf-allometry-ai4s</a></span>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+  <div class="kpis">
+    <div class="kpi"><div class="num">11,270</div><div class="lbl">质控后叶片实例 · 来自 3,877 张图像</div></div>
+    <div class="kpi"><div class="num">0.607 <small>95% CI 0.599–0.615</small></div><div class="lbl">本地拟合叶面积系数 k（经典值 0.75）</div></div>
+    <div class="kpi"><div class="num">0.962</div><div class="lbl">最佳模型（随机森林）测试集 R²</div></div>
+    <div class="kpi"><div class="num">66.3<small>%</small></div><div class="lbl">拟合 k 的 ±20% 命中率（固定 0.75 仅 49.8%）</div></div>
+  </div>
+
+  <section class="card" id="need">
+    <h2><span class="no">01</span>科研需求：叶面积怎么算才准？</h2>
+    <p>叶面积是作物表型研究中最基础也最常用的性状之一：它决定截获光能的多少，直接影响长势评估、氮肥诊断、病害分级和产量预测。用扫描仪或图像标注逐叶测面积精度高，但成本大；田间和育种实践中更常用<strong>异速生长公式（allometric equation）</strong>——只量叶片长度 <i>L</i> 和最大宽度 <i>W</i>，用经验系数换算面积：</p>
+    <div class="formula">A = k · L · W　　（经典玉米叶面积公式常取 k = 0.75，Montgomery, 1911）</div>
+    <p>问题在于：<strong>0.75 这个系数来自玉米，能否直接迁移到叶片形态差异更大的混合数据？</strong>不同叶形（宽卵形、披针形、细长条形）的叶片，其矩形填充度并不相同，用一个固定系数很可能产生系统性偏差。本项目借助公开的 <a href="https://huggingface.co/datasets/LaaGee/laagee-leaf-segmentation-yolo-v1" target="_blank">LaaGee 通用叶片实例分割数据集</a>（CC BY 4.0，YOLO-seg 格式），把已有的实例分割掩码转成几何表型，回答三个问题：</p>
+    <ul class="clean">
+      <li><b>Q1 系数检验：</b>经典系数 <code>k = 0.75</code> 在这批混合物种叶片上是否成立？是否存在系统偏差？</li>
+      <li><b>Q2 模型选择：</b>只用尺子可测的 <i>L</i> 和 <i>W</i>（及其长宽比 <i>AR = L/W</i>），哪种模型估算叶面积最准？</li>
+      <li><b>Q3 叶形调节：</b>叶子的长宽比如何影响系数 <i>k</i>？分层建模能否改进精度？</li>
+    </ul>
+    <p class="lead-note">说明：本项目使用数据集提供的多边形标注作为实例掩码；同一套代码可直接接入 YOLO-seg 模型的预测轮廓（如前一实验训练的 YOLOv8n-seg），因此既是独立的表型建模流程，也是分割模型的下游应用示例。</p>
+  </section>
+
+  <section class="card" id="skill">
+    <h2><span class="no">02</span>自建 SKILL：把分析流程写成可复用的工作流</h2>
+    <p>作业的核心是“先沉淀 SKILL，再调用 SKILL 完成分析”。项目在仓库中定义了自定义技能文件 <code>skills/leaf-allometry-modeling/SKILL.md</code>，把任务目标、输入规范、六步分析流程、质量门槛与输出格式全部固化下来，任何 AI Agent 或研究者按文件即可复现整套分析。</p>
+    <div class="workflow">
+      <div class="step"><span class="n">1</span><b>输入检查</b><p>核对三个 split 的图片与 YOLO-seg 标签是否一一对应，记录原始实例数。</p></div>
+      <div class="step"><span class="n">2</span><b>几何特征提取</b><p>多边形栅格化为掩码，计算面积 A、最小外接矩形 L/W、AR、周长、圆形度、实度。<br><code>extract_features.py</code></p></div>
+      <div class="step"><span class="n">3</span><b>质量控制</b><p>剔除退化/异常实例（k&lt;0.05 或 &gt;1、实度&lt;0.1、AR&gt;40），公开剔除数量。</p></div>
+      <div class="step"><span class="n">4</span><b>建模拟合</b><p>train 拟合 k 与置信区间，检验 k=0.75；拟合比例、OLS、幂律、分层 k、RF、GBDT。</p></div>
+      <div class="step"><span class="n">5</span><b>评估与门槛</b><p>test 独立评估 R²/RMSE/MAE/MAPE/MdAPE/±20%；检查 CI 是否包含 0.75、最佳模型 R²&gt;0.90。</p></div>
+      <div class="step"><span class="n">6</span><b>报告与发布</b><p><code>build_report.py</code> 生成交互网页，发布到 GitHub Pages。</p></div>
+    </div>
+    <div class="gates">
+      <p><b>SKILL 质量门槛：</b>质控后无 NaN、无 k∉(0,1]；测试集样本数与划分一致；若拟合 k 的 95% CI 不含 0.75，必须在结论中明确说明经典系数不适用；最佳模型测试 R²&gt;0.90。</p>
+      <p><b>防泄漏约定：</b>预测模型只使用尺子可测的 L、W 及其派生量 AR，不使用面积派生的 extent/circularity 等特征。</p>
+    </div>
+    <pre class="code"><span class="c"># skills/leaf-allometry-modeling/SKILL.md（节选）</span>
+---
+name: leaf-allometry-modeling
+description: 从 YOLO 实例分割掩码（或多边形标签）中提取叶片几何表型，
+             完成质控、叶面积异速生长模型拟合与多模型对比评估，
+             并生成可交互网页报告。
+---
+## 工作流步骤
+Step 1 输入检查 → Step 2 几何特征提取 → Step 3 质量控制
+→ Step 4 数据划分与拟合 → Step 5 评估与质量检查 → Step 6 报告与发布</pre>
+  </section>
+
+  <section class="card" id="data">
+    <h2><span class="no">03</span>数据与方法</h2>
+    <h3>3.1　数据来源与质控</h3>
+    <p>LaaGee Universal Leaf Segmentation Dataset 由多个公开农业数据集（CGIAR 热带作物、田间病害叶片、室内单叶拍摄等）清洗去重合并而成，共 4,343 张图像、11,286 个叶片多边形实例（其中 466 张为空标签负样本）。按 SKILL 的质量门槛剔除 16 个退化实例后保留 <b>11,270</b> 个叶片，来自 3,877 张含叶图像。建模沿用官方划分：</p>
+    <div class="tablewrap">
+      <table class="data">
+        <tr><th>划分</th><th>图像数</th><th>叶片实例数</th><th>用途</th></tr>
+        <tr><td>train 训练集</td><td>3,099</td><td>8,852</td><td>拟合所有模型参数与 k</td></tr>
+        <tr><td>val 验证集</td><td>385</td><td>1,259</td><td>训练过程参考</td></tr>
+        <tr><td>test 测试集</td><td>393</td><td>1,159</td><td>最终独立评估（只用一次）</td></tr>
+      </table>
+    </div>
+    <p class="caption">表 1　数据集划分（质控后）</p>
+
+    <h3>3.2　从掩码到几何特征</h3>
+    <p>每个叶片实例的多边形先还原到像素坐标并栅格化为二值掩码，再计算面积 <i>A</i>、最小外接矩形的长边 <i>L</i> 与短边 <i>W</i>、长宽比 <i>AR = L/W</i>、周长 <i>P</i>、圆形度 <i>4πA/P²</i> 与凸包实度 <i>A/A<sub>hull</sub></i>。其中 <code>k_inst = A/(L·W)</code> 就是单片叶子的“矩形填充度”，也是我们要建模与检验的核心量。</p>
+    <figure>
+      <img class="demo" src="assets/measure_demo.svg" alt="叶片实例掩码与最小外接矩形示意">
+      <div class="caption">图 1　单叶实例掩码 → 最小外接矩形 → 长度 L 与宽度 W 提取示例（绿色为真实多边形掩码轮廓的矢量重绘，黑框为最小外接矩形）</div>
+    </figure>
+
+    <h3>3.3　模型设置</h3>
+    <p>拟合本地系数采用过原点最小二乘：<code>k_hat = ΣA / Σ(L·W)</code>，并用<strong>按图像分组的 bootstrap（1,000 次）</strong>估计 95% 置信区间；分类变量 <i>AR</i> 将叶片分为宽叶（&lt;2）、中间（2–4）、窄叶（≥4）三档。所有模型在 train 上拟合、test 上评估：</p>
+    <ul class="clean">
+      <li><b>均值基线：</b>用训练集平均面积预测所有叶片；</li>
+      <li><b>经典固定系数：</b><code>A = 0.75·L·W</code>（Montgomery, 1911）；</li>
+      <li><b>拟合比例模型：</b><code>A = k_hat·L·W</code>；</li>
+      <li><b>线性回归 OLS：</b><code>A ~ 1 + L + W + L·W</code>；</li>
+      <li><b>幂律模型：</b><code>ln A = b₀ + b₁ ln L + b₂ ln W</code>（预测回原尺度时做 Duan smearing 修正）；</li>
+      <li><b>叶形分层 k：</b>三档 AR 各自拟合 <code>k_class</code>；</li>
+      <li><b>随机森林 / 梯度提升树：</b>特征仅取 <i>L、W、AR</i>，树模型可自动学习非线性形状响应。</li>
+    </ul>
+    <p class="lead-note">单位说明：图像分辨率各异，特征以像素为单位；<i>k</i> 是无量纲比值，与缩放无关。若已知比例尺 s（cm/px），面积可直接换算为 <code>A_cm² = A_px·s²</code>。</p>
+  </section>
+
+  <section class="card" id="results">
+    <h2><span class="no">04</span>结果与分析</h2>
+
+    <h3>4.1　经典系数检验：0.75 明显高估</h3>
+    <p>在训练集 8,852 片叶子上拟合得到 <b>k = 0.607</b>（按图像分组 bootstrap 95% CI：<b>0.599–0.615</b>），置信区间完全位于 0.75 以下，说明经典玉米系数不适用于这批混合物种数据。在独立测试集上，固定 0.75 会系统性高估面积 <b>+18.8%</b>，绝对百分比误差中位数 20.0%，仅 49.8% 的叶片误差落在 ±20% 以内；改用本地拟合 k 后，偏差降至 -3.9%，MdAPE 降至 15.2%，±20% 命中率提高到 <b>66.3%</b>。</p>
+    <div class="chartbox">
+      <p class="chart-title">图 2　叶形（长宽比）与矩形填充度 k 的关系（300 个抽样测试叶片）</p>
+      <p class="chart-sub">横轴为对数尺度的长宽比 AR，纵轴为单片叶的 k = A/(L·W)。虚线为经典 0.75，实线为本地拟合 0.607。图中按面积等距抽取 300 个测试叶片展示（全量 1,159 个的统计见表 2），可勾选叶形档位筛选，悬停查看单叶数据。</p>
+      <div class="controls">
+        <label><input type="checkbox" id="flt-broad" checked> 宽叶 AR&lt;2</label>
+        <label><input type="checkbox" id="flt-medium" checked> 中间 2–4</label>
+        <label><input type="checkbox" id="flt-narrow" checked> 窄叶 AR≥4</label>
+      </div>
+      <div id="wrap1" style="position:relative">
+        <canvas id="c1"></canvas>
+        <div class="tooltip" id="tt1"></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#2f9070"></i>宽叶 AR&lt;2</span>
+        <span><i style="background:#b8741f"></i>中间 2–4</span>
+        <span><i style="background:#39649e"></i>窄叶 AR≥4</span>
+        <span><i style="background:#b54a45"></i>经典 k=0.75</span>
+        <span><i style="background:#1f6f54"></i>拟合 k=0.607</span>
+      </div>
+    </div>
+    <p>图中可以看到两个规律：第一，绝大多数点落在 0.75 线下方，<b>高估是系统性的</b>而非随机误差；第二，k 随长宽比增大而下降——宽叶更接近矩形（填充度高），窄长叶片的边缘不规则、尖端收窄，最小外接矩形中留下的空白更多，k 更低。这解释了为什么单一固定系数难以适配所有叶形。</p>
+
+    <h3>4.2　模型对比：树模型最好，比例模型性价比最高</h3>
+    <div class="tablewrap"><table class="data">
+<tr><th class="l">模型</th><th>测试 R² ↑</th><th>RMSE (px²) ↓</th><th>MAE (px²) ↓</th><th>MAPE (%) ↓</th><th>MdAPE (%) ↓</th><th>±20% 命中率 (%) ↑</th><th>偏差 (%)</th></tr>
+<tr class="ref"><td class="l">经典固定系数 k=0.75</td><td>0.923</td><td>19,410</td><td>7,238</td><td>43.1</td><td>20.0</td><td>49.8</td><td>+18.8</td></tr>
+<tr class="hl"><td class="l">拟合比例模型 A=k·L·W</td><td>0.939</td><td>17,208</td><td>6,027</td><td>29.3</td><td>15.2</td><td>66.3</td><td>-3.9</td></tr>
+<tr><td class="l">线性回归 OLS</td><td>0.946</td><td>16,227</td><td>5,976</td><td>30.5</td><td>20.6</td><td>48.7</td><td>-3.3</td></tr>
+<tr><td class="l">幂律模型 A=c·L^a·W^b</td><td>0.918</td><td>19,955</td><td>7,126</td><td>28.8</td><td>16.5</td><td>61.1</td><td>-11.0</td></tr>
+<tr><td class="l">叶形分层 k 模型</td><td>0.944</td><td>16,589</td><td>5,966</td><td>28.8</td><td>15.7</td><td>63.1</td><td>-3.4</td></tr>
+<tr class="best"><td class="l">随机森林 (L,W,AR)</td><td>0.962</td><td>13,586</td><td>5,072</td><td>25.0</td><td>14.8</td><td>63.9</td><td>-2.1</td></tr>
+<tr><td class="l">梯度提升树 (L,W,AR)</td><td>0.956</td><td>14,720</td><td>5,320</td><td>25.5</td><td>16.4</td><td>59.7</td><td>-3.3</td></tr>
+</table></div>
+    <p class="caption">表 2　各模型在独立测试集（1,159 片叶）上的表现；↑ 越大越好，↓ 越小越好</p>
+    <div class="chartbox">
+      <p class="chart-title">图 3　预测面积 vs 真实面积（对数坐标，可切换模型）</p>
+      <p class="chart-sub">每个点为一个测试叶片，对角线为完美预测 y=x；绿色表示相对误差在 ±20% 以内，橙色表示超出 ±20%。图中为按面积等距抽取的 300 个测试叶片，指标基于全部 1,159 个测试叶片计算；切换模型查看对应指标与散点分布。</p>
+      <div class="controls" id="model-btns">
+        <button class="btn" data-model="fixed_k_0.75">固定 k=0.75</button>
+        <button class="btn active" data-model="fitted_k">拟合 k</button>
+        <button class="btn" data-model="power_law">幂律模型</button>
+        <button class="btn" data-model="shape_class_k">叶形分层 k</button>
+        <button class="btn" data-model="random_forest">随机森林</button>
+        <button class="btn" data-model="gradient_boosting">梯度提升树</button>
+      </div>
+      <div class="metricstrip" id="model-metrics"></div>
+      <div id="wrap2" style="position:relative">
+        <canvas id="c2"></canvas>
+        <div class="tooltip" id="tt2"></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:#2f9070"></i>相对误差 ≤20%</span>
+        <span><i style="background:#d29a45"></i>相对误差 &gt;20%</span>
+        <span>虚线：y = x 完美预测</span>
+      </div>
+    </div>
+    <ul class="clean">
+      <li><b>拟合比例模型</b>只需一个系数（k=0.607），测试 R²=0.939、MdAPE=15.2%，明显优于经典 0.75（R²=0.923、MdAPE=20.0%），兼具可解释性与精度；</li>
+      <li><b>幂律模型</b>得到 <code>A = 0.779·L<sup>0.933</sup>·W<sup>1.016</sup></code>，两个指数都接近 1（0.933 与 1.016），说明叶片面积与 L、W 近似满足几何相似关系，比例模型 <code>k·L·W</code> 的结构假设是合理的；其原尺度 R² 偏低（0.918）主要受少数大误差样本与对数回变换的拖累；</li>
+      <li><b>随机森林</b>（输入 L、W、AR）取得最佳精度：R²=<b>0.962</b>，RMSE 13,586 px²，MdAPE <b>14.8%</b>，且几乎没有系统偏差（-2.1%），说明在 L、W 之外，长宽比携带了稳定的叶形修正信息；梯度提升树略逊（R²=0.956）；</li>
+      <li>OLS 线性模型 R²=0.946，但 MdAPE 20.6%、±20% 命中率仅 48.7%，说明它靠绝对值回归压低了整体残差，对中小叶片的比例误差并不友好。</li>
+    </ul>
+
+    <h3>4.3　叶形分层：窄叶是固定系数失效的重灾区</h3>
+    <div class="tablewrap"><table class="data">
+<tr><th class="l">叶形档位（长宽比）</th><th>训练 / 测试叶片数</th><th>分层 k</th><th>经典 0.75 固定系数<br>R² / MAPE (%)</th><th>全局拟合 k<br>R² / MAPE (%)</th><th>叶形分层 k<br>R² / MAPE (%)</th></tr>
+<tr><td class="l">宽叶　AR &lt; 2</td><td>3,534 / 472</td><td><b>0.627</b></td><td>0.922 / 35.3</td><td>0.931 / 25.5</td><td>0.937 / 25.8</td></tr>
+<tr><td class="l">中间　2 ≤ AR &lt; 4</td><td>2,644 / 357</td><td><b>0.578</b></td><td>0.882 / 48.7</td><td>0.960 / 31.4</td><td>0.958 / 31.0</td></tr>
+<tr><td class="l">窄叶　AR ≥ 4</td><td>2,674 / 330</td><td><b>0.570</b></td><td>0.712 / 48.3</td><td>0.849 / 32.4</td><td>0.856 / 30.8</td></tr>
+</table></div>
+    <p class="caption">表 3　按长宽比分档的叶面积系数与测试集误差</p>
+    <p>把叶片按长宽比分为三档后，分层拟合的 k 依次为：宽叶 0.627、中间 0.578、窄叶 0.570，<b>随叶片变窄单调下降</b>。固定 0.75 在宽叶上 R² 尚可（0.922），但在窄叶上 R² 跌到 0.712、MAPE 高达 48.3%；而使用全局拟合 k 后窄叶 R² 提升到 0.849，按档位单独拟合 k 后为 0.856。对宽叶而言，分层 k 反而比全局 k 略差（MAPE 25.8% vs 25.5%），说明档位内仍有形态差异，不宜过度细分。</p>
+
+    <h3>4.4　误差分析与改进方向</h3>
+    <ul class="clean">
+      <li><b>形状信息不足：</b>L 和 W 只描述最小外接矩形，无法区分披针形、卵形、带柄或边缘有缺刻的叶片；同一 L·W 下填充度可以相差数倍（k<sub>inst</sub> 的 5%–95% 分位为 0.251–0.793）。</li>
+      <li><b>退化标注与极端实例：</b>少数多边形填充度很低（实度&lt;0.1），质控已剔除 16 个；其余极端形状仍会拉高 MAPE（均值 25%、中位数仅 14.8%）。</li>
+      <li><b>尺度与分辨率：</b>不同来源图像分辨率差异大（73–800 px），最小外接矩形宽度受像素离散影响，小叶片误差更大。</li>
+      <li><b>改进方向：</b>（1）按物种/叶形建立专用 k 表，或采集同物种样本重新标定；（2）加入叶宽轮廓、周长/面积比等形状描述符，或用分割掩码直接回归（本流程已输出掩码面积，可作为上限）；（3）用图像比例尺把像素面积换算为 cm²，与手工实测交叉验证；（4）把本 SKILL 接到 YOLOv8-seg 预测掩码上，评估“端到端叶片表型估算”的误差传播。</li>
+    </ul>
+
+    <h3>4.5　结论</h3>
+    <p>本项目把“叶片实例分割掩码 → 几何特征 → 叶面积异速生长模型”沉淀为可复用的 SKILL，并在 11,270 片叶子的公开数据上完成验证。核心结论有三点：<b>（1）</b>经典玉米系数 k=0.75 在这批混合物种叶片上系统性高估面积 18.8%，本地拟合系数 k=0.607（95% CI 0.599–0.615）显著改善；<b>（2）</b>只用 L、W 时，拟合比例模型以极简形式拿到 R²=0.939，加入长宽比的随机森林进一步提升到 R²=0.962、MdAPE=14.8%；<b>（3）</b>叶形越窄 k 越低，窄叶是固定系数的误差重灾区，按叶形分层或让树模型学习形状响应能有效缓解。整条流程代码、数据与 SKILL 全部开源在仓库中，可复现、可迁移到其他作物叶片数据。</p>
+  </section>
+
+  <section class="card" id="log">
+    <h2><span class="no">05</span>调用 SKILL 的工作流记录</h2>
+    <p>本次分析由 AI Agent 读取 <code>skills/leaf-allometry-modeling/SKILL.md</code> 后，按其中 Step 1–6 逐步执行；关键命令、产出与检查结果留痕如下（完整日志见仓库 <code>workflow-log.md</code>）：</p>
+    <div class="timeline">
+      <div class="tl"><b>Step 1–2　输入检查与几何特征提取</b><br><span class="cmd">python scripts/extract_features.py</span><p>解析 11,286 个实例，无解析失败；输出 <code>data/leaf_features.csv</code>，k 中位数 0.622。</p></div>
+      <div class="tl"><b>Step 3–5　质控、拟合与多模型评估</b><br><span class="cmd">python scripts/fit_models.py</span><p>剔除 16 个退化实例，保留 11,270；k = 0.607 [0.599, 0.615]；输出模型对比、叶形分层、测试预测与 <code>model_metrics.json</code>；最佳模型 R² 0.962 通过质量门槛。</p></div>
+      <div class="tl"><b>Step 6　生成图表与交互报告</b><br><span class="cmd">python scripts/make_demo_svg.py &amp;&amp; python scripts/build_report.py</span><p>生成测量矢量示意与交互报告 <code>index.html</code>（300 个抽样测试点 + 全量指标，支持叶形筛选、模型切换与悬停查看）。</p></div>
+      <div class="tl"><b>发布　GitHub 仓库与 Pages</b><p>仓库 <a href="https://github.com/chongying30/leaf-allometry-ai4s" target="_blank">chongying30/leaf-allometry-ai4s</a>，在线报告 <a href="https://chongying30.github.io/leaf-allometry-ai4s/" target="_blank">https://chongying30.github.io/leaf-allometry-ai4s/</a>。</p></div>
+    </div>
+  </section>
+
+  <section class="card" id="repro">
+    <h2><span class="no">06</span>复现与文件结构</h2>
+    <div class="tree">leaf-allometry-ai4s/
+├── README.md
+├── index.html                         <span style="color:#7a9184"># 本报告（GitHub Pages 入口）</span>
+├── skills/leaf-allometry-modeling/
+│   └── SKILL.md                       <span style="color:#7a9184"># 自定义 SKILL 工作流</span>
+├── scripts/
+│   ├── extract_features.py            <span style="color:#7a9184"># 掩码 → 几何特征</span>
+│   ├── fit_models.py                  <span style="color:#7a9184"># 质控 + 建模 + 评估</span>
+│   ├── make_demo_svg.py               <span style="color:#7a9184"># 测量示意 SVG</span>
+│   ├── build_report.py                <span style="color:#7a9184"># 生成交互网页</span>
+│   └── template.html
+├── assets/
+│   ├── style.css                      <span style="color:#7a9184"># 报告样式</span>
+│   ├── app.js                         <span style="color:#7a9184"># 交互散点图</span>
+│   └── measure_demo.svg
+├── data/
+│   ├── model_metrics.json
+│   ├── model_comparison.csv
+│   ├── shape_strata.csv
+│   └── report-data.js                 <span style="color:#7a9184"># 网页数据</span>
+├── workflow-log.md                    <span style="color:#7a9184"># SKILL 调用记录</span>
+└── requirements.txt</div>
+    <h3>复现命令</h3>
+    <pre class="code">pip install -r requirements.txt
+python scripts/extract_features.py --root &lt;DATASET_ROOT&gt;
+python scripts/fit_models.py
+python scripts/make_demo_svg.py --root &lt;DATASET_ROOT&gt;
+python scripts/build_report.py</pre>
+    <h3>数据与参考</h3>
+    <ul class="clean">
+      <li>LaaGee Universal Leaf Segmentation Dataset（CC BY 4.0）：<a href="https://huggingface.co/datasets/LaaGee/laagee-leaf-segmentation-yolo-v1" target="_blank">huggingface.co/datasets/LaaGee/laagee-leaf-segmentation-yolo-v1</a></li>
+      <li>Montgomery, E. G. (1911). Correlation studies in corn. <i>Nebraska Agricultural Experiment Station Annual Report</i>, 24, 108–159.（玉米叶面积 0.75×长×宽 经验系数）</li>
+      <li>Weyler et al. (2024). PhenoBench — A Large Dataset and Benchmarks for Semantic Image Interpretation in the Agricultural Domain. <i>IEEE TPAMI</i>, 46(12), 9583–9594.</li>
+    </ul>
+  </section>
+
+  <div class="footer">
+    D2RS 2026 Autumn · week-03 AI4S 工作流与数据分析项目 · 解家亮（2026303120581）<br>
+    <a href="https://github.com/chongying30/leaf-allometry-ai4s" target="_blank">github.com/chongying30/leaf-allometry-ai4s</a>
+  </div>
+</div>
+
+<script src="data/report-data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
